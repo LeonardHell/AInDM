@@ -21,8 +21,8 @@ rng = np.random.default_rng(42)
 
 GROUP_MODES = ("snake", "random", "best_vs_best")
 KNOCKOUT_MODES = ("best_vs_best", "random", "best_vs_worst")
-SIMULATIONS_PER_CONFIGURATION = 1_000
-ANALYSIS_SIMULATIONS = 1000
+SIMULATIONS_PER_CONFIGURATION = 100_000
+ANALYSIS_SIMULATIONS = 100_000
 
 
 def play_match(player1, player2, skills):
