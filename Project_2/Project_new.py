@@ -179,10 +179,19 @@ def Plot_Pareto(n):
                     num_games.append(ko_dict["num_games"])
                     strongest_prob.append(ko_dict["strongest_prob"])
                     predictability.append(ko_dict["predictability"])
-
+    x,y,z=num_games, strongest_prob, predictability
     fig = plt.figure()
     ax = fig.add_subplot(111, projection="3d")
-    ax.scatter(num_games, strongest_prob, predictability)
+    hull = ConvexHull(np.column_stack((x, y, z)))
+    faces = [np.column_stack((x, y, z))[simplex] for simplex in hull.simplices]
+    mesh = Poly3DCollection(
+            faces,
+            alpha=0.2,
+            facecolors='red',
+            edgecolors='red'
+           )
+    ax.add_collection3d(mesh)
+    ax.scatter(x,y,z)
     ax.set_xlabel("Number of games (minimize)")
     ax.set_ylabel("Strongest player's win probability (maximize)")
     ax.set_zlabel("Predictability (minimize)")
@@ -190,7 +199,6 @@ def Plot_Pareto(n):
     fig.tight_layout()
     plt.show()
     return fig, ax
-
 
 def Weighted_Sum(lam1,lam2,n):
     """ Returns the minimum of the weighted sum as parameters and value
@@ -405,6 +413,7 @@ def Criterion_Space(n,plotcritspace=False):
         ax.set_xlabel("Number of Games (normed)")
         ax.set_ylabel("Predictability")
         ax.set_zlabel("-Strongest Prob")
+        ax.set_title(f"Criterion space for n={n}")
         ax.set_zlim(np.min(z),np.max(z))
         plt.show()
     return ranges,points
