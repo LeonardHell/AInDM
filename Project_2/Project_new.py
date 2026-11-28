@@ -71,8 +71,6 @@ def norm_hyp_param(evaluation) -> dict:
                     for KOmode in KNOCKOUT_MODES:
                         for i, hyp_param in enumerate(list_hyper_parameters):
                             value = norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param]
-                            print(value)
-                            print(ranges)
                             norm_i = (value-ranges[i][0])/(ranges[i][1]-ranges[i][0])
                             norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param] = norm_i
     return norm_dict
@@ -179,22 +177,25 @@ def Plot_Pareto(n):
                     num_games.append(ko_dict["num_games"])
                     strongest_prob.append(ko_dict["strongest_prob"])
                     predictability.append(ko_dict["predictability"])
-    x,y,z=num_games, strongest_prob, predictability
+    x,y,z=num_games, predictability, strongest_prob
+    z=list(-np.array(z))
     fig = plt.figure()
     ax = fig.add_subplot(111, projection="3d")
-    hull = ConvexHull(np.column_stack((x, y, z)))
-    faces = [np.column_stack((x, y, z))[simplex] for simplex in hull.simplices]
-    mesh = Poly3DCollection(
-            faces,
-            alpha=0.2,
-            facecolors='red',
-            edgecolors='red'
-           )
-    ax.add_collection3d(mesh)
-    ax.scatter(x,y,z)
-    ax.set_xlabel("Number of games (minimize)")
-    ax.set_ylabel("Strongest player's win probability (maximize)")
-    ax.set_zlabel("Predictability (minimize)")
+    ax.plot_trisurf(
+        x,
+        y,
+        z,
+        color="red",
+        alpha=0.3,
+        edgecolor="red",
+        linewidth=0.5,
+    )
+    ax.scatter(x, y, z, color="darkred", s=20)
+    ax.set_xlabel("Number of Games")
+    ax.set_ylabel("Predictability")
+    ax.set_zlabel("Strongest Probability")
+    ax.set_zlim(np.min(z),np.max(z))
+    ax.set_ylim(np.min(y),np.max(y))
     ax.set_title(f"Pareto Front for n={n}")
     fig.tight_layout()
     plt.show()
@@ -398,6 +399,7 @@ def Criterion_Space(n,plotcritspace=False):
     z = [point[2] for point in points]
     ranges =[(np.min(x),np.max(x)),(np.min(y),np.max(y)),(np.min(z),np.max(z))]
     if plotcritspace:
+        z = list(-np.array(z))
         fig = plt.figure()
         ax = fig.add_subplot(111, projection="3d")
         hull = ConvexHull(np.column_stack((x, y, z)))
@@ -405,32 +407,35 @@ def Criterion_Space(n,plotcritspace=False):
         mesh = Poly3DCollection(
             faces,
             alpha=0.2,
-            facecolors='red',
-            edgecolors='red'
+            facecolors='#79B7B0',
+            edgecolors='#397F79'
             )
         ax.add_collection3d(mesh)
-        ax.scatter(x, y, z)
-        ax.set_xlabel("Number of Games (normed)")
+        ax.scatter(x, y, z,color="#34495E")
+        ax.set_xlabel("Number of Games")
         ax.set_ylabel("Predictability")
-        ax.set_zlabel("-Strongest Prob")
+        ax.set_zlabel("Strongest Probability")
         ax.set_title(f"Criterion space for n={n}")
         ax.set_zlim(np.min(z),np.max(z))
+        ax.set_ylim(np.min(y),np.max(y))
         plt.show()
     return ranges,points
 
 evaluation = det_hyper_params(data)
 norm_eval = norm_hyp_param(evaluation)
 
+"""
 # Plot Criterion space
 
 for n in ns:
     Criterion_Space(n,True)
+"""
 
 # Plot Efficient Pareto Frontier
 
 for n in ns:
     Plot_Pareto(n)
-
+"""
 # Print Weighted sums
 
 lam1 = 1/3
@@ -439,8 +444,6 @@ for n in ns:
     para,minob,values = Weighted_Sum(lam1,lam2,n)
     print(f"Obtained minimum for n = {n} is {minob:.2f} with numgam = {values['num_games']:.2f} tension = {values['predictability']:.2f} strongprob = {values['strongest_prob']:.2f}")
 
-
-
 #test
 #print(epsilon_constraint([1/2, 0.5, None], 4))
 #print(norm_eval["results"][str(4)]['1']['snake'] ['1'] ['best_vs_worst'])
@@ -448,3 +451,5 @@ for n in ns:
 # Goal Programming
 
 #print(goal_programming([0.5, 0.1, -0.2], [0.5, 0.25, 0.25], 32))
+
+"""
