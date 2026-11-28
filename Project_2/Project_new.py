@@ -12,7 +12,7 @@ list_hyper_parameters = ["num_games", "predictability", "strongest_prob"]
 def LoadData():
     """ Load data from simulation """
     
-    with open("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_100000.txt", "r") as file:
+    with open("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_1000.txt", "r") as file:
         data = json.load(file)
     return data
 data = LoadData() #results,(n), x , Gr-mode, QperG, KO-mode, probabilities
@@ -57,6 +57,21 @@ def det_hyper_params(results) -> dict:
                         evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode] = {"probs":probs, "num_games":num_g/NumbonlyGroups, "predictability":tension/num_g, "strongest_prob":-ProbStrongest(probs)}
     return evaluation
 
+def norm_hyp_param(evaluation) -> dict:
+    norm_dict = copy.deepcopy(evaluation)
+    ranges = Criterion_Space(evaluation)
+    for n in ns:
+        for x in range(int(np.log2(n)) + 1):
+            for Grmode in GROUP_MODES:
+                for i in range(x+1):
+                    QperG = 2**(i)
+                    for KOmode in KNOCKOUT_MODES:
+                        for i, hyp_param in enumerate(list_hyper_parameters):
+                            value = norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param]
+                            norm_i = (value-ranges[i][0])/(ranges[i][1]-ranges[i][0])
+                            norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param] = norm_i
+    return norm_dict
+                    
 evaluation = det_hyper_params(data)
 def Pareto_dom (n,para_results,sharp=4):
     """return True if param_results is Pareto dominant regarding the three goals and False if not"""
@@ -216,12 +231,15 @@ def Weighted_Sum_Output(lam1,lam2,n):
     lam1 = lam1*min_value
     Objective += min_value
 
-    min_params, min_value = min_param("num_games", n)
+    min_params, min_value = min_param("predictability", n)
     lam2 = lam2*min_value
     Objective += min_value
+
+    min_params, min_value = min_param(list_hyper_parameters[2], n)
+    Objective += abs(min_value)
     
     lam1,lam2 = lam1/Objective,lam2/Objective
-    print("du rüssel")
+    
     return None
 
 def min_param(param: str, n: int):
@@ -240,6 +258,23 @@ def min_param(param: str, n: int):
                     elif params[param] == min_value:
                         min_parameters.append([[str(x)], [Grmode], [str(QperG)], [KOmode]])
     return (min_parameters, min_value)
+
+def max_param(param: str, n: int):
+    """return the parameter set that maximizes the given hyperparameter"""
+    max_value = None
+    max_parameters = []
+    for x in range(int(np.log2(n)) + 1):
+        for Grmode in GROUP_MODES:
+            for i in range(x+1):
+                QperG = 2**(i)
+                for KOmode in KNOCKOUT_MODES:
+                    params = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
+                    if max_value is None or params[param] > max_value:
+                        max_value = params[param]
+                        max_parameters = [[str(x)], [Grmode], [str(QperG)], [KOmode]]
+                    elif params[param] == max_value:
+                        max_parameters.append([[str(x)], [Grmode], [str(QperG)], [KOmode]])
+    return (max_parameters, max_value)
 
 def epsilon_constraint(epsilon:list, n:int):
     """
@@ -334,7 +369,7 @@ def goal_programming(goals, weights, n):
                             hyper_params = [hyp_params]
     return min_value, hyper_params, parameters
 
-def Criterion_Space(n):
+def Criterion_Space(n,plotcritspace=False):
     """
     Plots the criterion space of our data as a scatterplot and returns the range
     """
@@ -350,21 +385,22 @@ def Criterion_Space(n):
     y = [point[1] for point in points]
     z = [point[2] for point in points]
     ranges =[(np.min(x),np.max(x)),(np.min(y),np.max(y)),(np.min(z),np.max(z))]
-    fig = plt.figure()
-    ax = fig.add_subplot(111, projection="3d")
+    if plotcritspace:
+        fig = plt.figure()
+        ax = fig.add_subplot(111, projection="3d")
 
-    ax.scatter(x, y, z)
-    ax.scatter(ranges[0][0],ranges[1][0],ranges[2][0],color="red")
-    ax.set_xlabel("Number of Games (normed)")
-    ax.set_ylabel("Predictability")
-    ax.set_zlabel("-Strongest Prob")
-    plt.show()
+        ax.scatter(x, y, z)
+        ax.scatter(ranges[0][0],ranges[1][0],ranges[2][0],color="red")
+        ax.set_xlabel("Number of Games (normed)")
+        ax.set_ylabel("Predictability")
+        ax.set_zlabel("-Strongest Prob")
+        plt.show()
     return ranges,points
 
 # Print best obtainable hyperparameters and their corresponding parameters
 
-for n in [8]:
-     for param in ["num_games", "strongest_prob", "predictability"]:
+for n in [4]:
+     for param in ["num_games", "predictability", "strongest_prob"]:
         min_params, min_value = min_param(param, n)
         #print(f"Best obtainable {param} for n={n}: {min_value:.2f} with parameters: {min_params}")
         print(f"Best obtainable {param} for n={n}: {min_value:.2f}")
@@ -376,14 +412,20 @@ for n in ns:
 """
 # Print Weighted sums
 
-lam1 = 1/14
-lam2 = 1/9
-for n in [8]:
+#lam1 = 1/3
+#lam2 = 1/3
+for n in [4]:
+    mean_1 = abs(0.5*(max_param(list_hyper_parameters[0], n)[1] + min_param(list_hyper_parameters[0], n)[1]))
+    mean_2 = abs(0.5*(max_param(list_hyper_parameters[1], n)[1] + min_param(list_hyper_parameters[1], n)[1]))
+    mean_3 = abs(0.5*(max_param(list_hyper_parameters[2], n)[1] + min_param(list_hyper_parameters[2], n)[1]))
+    lam1 = mean_1/(mean_1+mean_2+mean_3)
+    lam2 = mean_2/(mean_1+mean_2+mean_3)
     para,minob,values = Weighted_Sum(lam1,lam2,n)
-    print(f"Obtained minimum for n = {n} is {minob:.2f} with numgam = {values['num_games']:.2f} stronprob = {values['strongest_prob']:.2f} tension = {values['predictability']:.2f}")
+    print(f"Obtained minimum for n = {n} is {minob:.2f} with numgam = {values['num_games']:.2f} tension = {values['predictability']:.2f} strongprob = {values['strongest_prob']:.2f}")
 
 #4: 1/3, 1/3
 #8: 1/3, 1/3
+#16: 1/3 1/3 doesn't meet tension
 # Epsilon constraints
 
 #test
