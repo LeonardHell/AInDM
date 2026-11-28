@@ -3,6 +3,9 @@ import numpy as np
 import json
 import matplotlib.pyplot as plt
 import copy
+from scipy.spatial import ConvexHull
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
 GROUP_MODES = ("snake", "random", "best_vs_best")
 KNOCKOUT_MODES = ("best_vs_best", "random", "best_vs_worst")
 ns = [4, 8, 16, 32, 64]
@@ -12,7 +15,7 @@ list_hyper_parameters = ["num_games", "predictability", "strongest_prob"]
 def LoadData():
     """ Load data from simulation """
     
-    with open("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_1000.txt", "r") as file:
+    with open("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_100000.txt", "r") as file:
         data = json.load(file)
     return data
 data = LoadData() #results,(n), x , Gr-mode, QperG, KO-mode, probabilities
@@ -35,10 +38,10 @@ def NumberofGames(x,n=16,QperG = 2):
         sum1 += 2**i
     for j in range(int(n/2**x*QperG)):
         sum_2 += j
-    for j in range(n):
-        sum_3 += j
-    NumbonlyGroup = sum_3
-    return (sum1 + (2**x)/QperG*sum_2),NumbonlyGroup
+    #for j in range(n):
+    #    sum_3 += j
+    #NumbonlyGroup = sum_3
+    return (sum1 + (2**x)/QperG*sum_2) #,NumbonlyGroup
 
 def Predictability(n, probs):
     distribution = probs
@@ -53,14 +56,14 @@ def det_hyper_params(results) -> dict:
                     QperG = 2**(i)
                     for KOmode in KNOCKOUT_MODES:
                         probs, tension = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
-                        num_g,NumbonlyGroups = NumberofGames(x, n, QperG)
-                        evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode] = {"probs":probs, "num_games":num_g/NumbonlyGroups, "predictability":tension/num_g, "strongest_prob":-ProbStrongest(probs)}
+                        num_g = NumberofGames(x, n, QperG)
+                        evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode] = {"probs":probs, "num_games":num_g, "predictability":tension/num_g, "strongest_prob":-ProbStrongest(probs)}
     return evaluation
 
 def norm_hyp_param(evaluation) -> dict:
     norm_dict = copy.deepcopy(evaluation)
-    ranges = Criterion_Space(evaluation)
     for n in ns:
+        ranges, _ = Criterion_Space(n)
         for x in range(int(np.log2(n)) + 1):
             for Grmode in GROUP_MODES:
                 for i in range(x+1):
@@ -68,11 +71,12 @@ def norm_hyp_param(evaluation) -> dict:
                     for KOmode in KNOCKOUT_MODES:
                         for i, hyp_param in enumerate(list_hyper_parameters):
                             value = norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param]
+                            print(value)
+                            print(ranges)
                             norm_i = (value-ranges[i][0])/(ranges[i][1]-ranges[i][0])
                             norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param] = norm_i
     return norm_dict
                     
-evaluation = det_hyper_params(data)
 def Pareto_dom (n,para_results,sharp=4):
     """return True if param_results is Pareto dominant regarding the three goals and False if not"""
     for x in range(int(np.log2(n)) + 1):
@@ -200,7 +204,7 @@ def Weighted_Sum(lam1,lam2,n):
         lam3 = 1-lam1-lam2
         return lam1*dict["num_games"]+lam2*dict["predictability"]+lam3*dict["strongest_prob"]
     
-    d = evaluation["results"][str(n)]
+    d = norm_eval["results"][str(n)]
     minOb = None
     Front_parameters = []
     for x in range(int(np.log2(n))+1):
@@ -251,7 +255,7 @@ def min_param(param: str, n: int):
             for i in range(x+1):
                 QperG = 2**(i)
                 for KOmode in KNOCKOUT_MODES:
-                    params = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
+                    params = norm_eval["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
                     if min_value is None or params[param] < min_value:
                         min_value = params[param]
                         min_parameters = [[str(x)], [Grmode], [str(QperG)], [KOmode]]
@@ -283,7 +287,7 @@ def epsilon_constraint(epsilon:list, n:int):
     """
     idx = epsilon.index(None)
     missing_parameter = list_hyper_parameters[idx]
-    epsilon_possible = copy.deepcopy(evaluation["results"][str(n)])
+    epsilon_possible = copy.deepcopy(norm_eval["results"][str(n)])
     min_j = None
     parameters = None
     bindingness = copy.copy(epsilon)
@@ -339,7 +343,7 @@ def goal_programming(goals, weights, n):
     goals = [NumGames,Predictabil,Strongest Proba]
     weights = analog
     """
-    dict = copy.deepcopy(evaluation["results"][str(n)])
+    dict = copy.deepcopy(norm_eval["results"][str(n)])
     parameters = []
     hyper_params = []
     min_value = None
@@ -388,49 +392,49 @@ def Criterion_Space(n,plotcritspace=False):
     if plotcritspace:
         fig = plt.figure()
         ax = fig.add_subplot(111, projection="3d")
-
+        hull = ConvexHull(np.column_stack((x, y, z)))
+        faces = [np.column_stack((x, y, z))[simplex] for simplex in hull.simplices]
+        mesh = Poly3DCollection(
+            faces,
+            alpha=0.2,
+            facecolors='red',
+            edgecolors='red'
+            )
+        ax.add_collection3d(mesh)
         ax.scatter(x, y, z)
-        ax.scatter(ranges[0][0],ranges[1][0],ranges[2][0],color="red")
         ax.set_xlabel("Number of Games (normed)")
         ax.set_ylabel("Predictability")
         ax.set_zlabel("-Strongest Prob")
+        ax.set_zlim(np.min(z),np.max(z))
         plt.show()
     return ranges,points
 
-# Print best obtainable hyperparameters and their corresponding parameters
+evaluation = det_hyper_params(data)
+norm_eval = norm_hyp_param(evaluation)
 
-for n in [4]:
-     for param in ["num_games", "predictability", "strongest_prob"]:
-        min_params, min_value = min_param(param, n)
-        #print(f"Best obtainable {param} for n={n}: {min_value:.2f} with parameters: {min_params}")
-        print(f"Best obtainable {param} for n={n}: {min_value:.2f}")
+# Plot Criterion space
+
+for n in ns:
+    Criterion_Space(n,True)
 
 # Plot Efficient Pareto Frontier
-"""
+
 for n in ns:
     Plot_Pareto(n)
-"""
+
 # Print Weighted sums
 
-#lam1 = 1/3
-#lam2 = 1/3
-for n in [4]:
-    mean_1 = abs(0.5*(max_param(list_hyper_parameters[0], n)[1] + min_param(list_hyper_parameters[0], n)[1]))
-    mean_2 = abs(0.5*(max_param(list_hyper_parameters[1], n)[1] + min_param(list_hyper_parameters[1], n)[1]))
-    mean_3 = abs(0.5*(max_param(list_hyper_parameters[2], n)[1] + min_param(list_hyper_parameters[2], n)[1]))
-    lam1 = mean_1/(mean_1+mean_2+mean_3)
-    lam2 = mean_2/(mean_1+mean_2+mean_3)
+lam1 = 1/3
+lam2 = 1/3
+for n in ns:
     para,minob,values = Weighted_Sum(lam1,lam2,n)
     print(f"Obtained minimum for n = {n} is {minob:.2f} with numgam = {values['num_games']:.2f} tension = {values['predictability']:.2f} strongprob = {values['strongest_prob']:.2f}")
 
-#4: 1/3, 1/3
-#8: 1/3, 1/3
-#16: 1/3 1/3 doesn't meet tension
-# Epsilon constraints
+
 
 #test
 #print(epsilon_constraint([1/2, 0.5, None], 4))
-#print(evaluation["results"][str(4)]['1']['snake'] ['1'] ['best_vs_worst'])
+#print(norm_eval["results"][str(4)]['1']['snake'] ['1'] ['best_vs_worst'])
 
 # Goal Programming
 
