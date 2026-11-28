@@ -74,7 +74,7 @@ def norm_hyp_param(evaluation) -> dict:
                             norm_i = (value-ranges[i][0])/(ranges[i][1]-ranges[i][0])
                             norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param] = norm_i
     return norm_dict
-                    
+
 def Pareto_dom (n,para_results,sharp=4):
     """return True if param_results is Pareto dominant regarding the three goals and False if not"""
     for x in range(int(np.log2(n)) + 1):
@@ -264,7 +264,7 @@ def min_param(param: str, n: int):
             for i in range(x+1):
                 QperG = 2**(i)
                 for KOmode in KNOCKOUT_MODES:
-                    params = norm_eval["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
+                    params = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
                     if min_value is None or params[param] < min_value:
                         min_value = params[param]
                         min_parameters = [[str(x)], [Grmode], [str(QperG)], [KOmode]]
@@ -429,20 +429,35 @@ norm_eval = norm_hyp_param(evaluation)
 
 for n in ns:
     Criterion_Space(n,True)
-"""
+
 
 # Plot Efficient Pareto Frontier
 
 for n in ns:
     Plot_Pareto(n)
+
+
+for n in ns:
+    for i, hyp in enumerate(list_hyper_parameters):
+        print(f"for n = {n}: {hyp} ranges between {min_param(hyp, n)[1]} and {max_param(hyp, n)[1]}")
 """
 # Print Weighted sums
 
 lam1 = 1/3
-lam2 = 1/3
+lam2 = 1/2
 for n in ns:
     para,minob,values = Weighted_Sum(lam1,lam2,n)
-    print(f"Obtained minimum for n = {n} is {minob:.2f} with numgam = {values['num_games']:.2f} tension = {values['predictability']:.2f} strongprob = {values['strongest_prob']:.2f}")
+    values_og = evaluation["results"][str(n)][str(*para[0])][str(*para[1])][str(*para[2])][str(*para[3])]
+    #print(f"Obtained minimum for n = {n} is {minob:.2f} with numgam = {values['num_games']:.2f} tension = {values['predictability']:.2f} strongprob = {values['strongest_prob']:.2f} and respective parameters: {para}")
+    #print("og values :", values_og)
+    #print(values_og[list_hyper_parameters[0]])
+    for i in [1,3]:
+        if para[i] == ["best_vs_best"]:
+            para[i] = ["best-vs-best"]
+        if para[i] == ["best_vs_worst"]:
+            para[i] = ["best-vs-worst"]
+    print(f"& ${n}$ & ${str(*para[0])}$ & {str(*para[1])} & ${str(*para[2])}$ & {str(*para[3])} & ${values_og[list_hyper_parameters[0]]}$ & ${values_og[list_hyper_parameters[1]]:.3f}$ & ${-values_og[list_hyper_parameters[2]]:.3f}$ \\\\ \hline")
+
 
 #test
 #print(epsilon_constraint([1/2, 0.5, None], 4))
@@ -451,5 +466,3 @@ for n in ns:
 # Goal Programming
 
 #print(goal_programming([0.5, 0.1, -0.2], [0.5, 0.25, 0.25], 32))
-
-"""
