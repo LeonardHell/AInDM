@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 import numpy as np
 import time
+from scipy.stats import truncnorm
+from scipy.stats import truncexpon
 
 seed = 48
 np.random.seed(seed)
@@ -11,18 +13,37 @@ n = (4,8,16,32,64)
 def init_players(n, dist) -> list:
     """Initialize players with their respective win chances."""
     if dist == "uniform":
-        players = np.random.uniform(0, 1, n).tolist()
+        scale = 0.25
+        players = truncexpon.rvs(
+            b=1 / scale,
+            loc=0,
+            scale=scale,
+            size=n
+        ).tolist()
+        #players = np.random.normal(0, 1, n).tolist()
+        players.sort(reverse=True)
+        return players
+    elif dist=="normal":
+        mu = 0.5
+        sigma = 0.15
+        a = (0 - mu) / sigma
+        b = (1 - mu) / sigma
+        players = truncnorm.rvs(
+            a, b,
+            loc=mu,
+            scale=sigma,
+            size=n
+                ).tolist()
         players.sort(reverse=True)
         return players
     raise ValueError(f"Unknown player skill distribution: {dist}")
-
 
 rng = np.random.default_rng(42)
 
 GROUP_MODES = ("snake", "random", "best_vs_best")
 KNOCKOUT_MODES = ("best_vs_best", "random", "best_vs_worst")
 SIMULATIONS_PER_CONFIGURATION = 100_000
-ANALYSIS_SIMULATIONS = 100_0
+ANALYSIS_SIMULATIONS = 10_000
 
 
 def play_match(player1, player2, skills):
@@ -242,7 +263,7 @@ def run_analysis(n, simulations=ANALYSIS_SIMULATIONS):
 
 def save_results(results):
     """Save analysis as JSON-formatted text for later loading with json."""
-    output_path = Path(__file__).resolve().with_name(f"tournament_results_n_{str(n)}_{ANALYSIS_SIMULATIONS}.txt")
+    output_path = Path(__file__).resolve().with_name(f"tournament_results_n_{str(n)}_{ANALYSIS_SIMULATIONS}_exp_025.txt")
     with output_path.open("w", encoding="utf-8") as output_file:
         json.dump(results, output_file, indent=2)
     return output_path
