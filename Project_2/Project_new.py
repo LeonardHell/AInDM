@@ -12,13 +12,16 @@ ns = [4, 8, 16, 32, 64]
 list_hyper_parameters = ["num_games", "predictability", "strongest_prob"]
 
 
-def LoadData():
+def LoadData(name):
     """ Load data from simulation """
     
-    with open("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_100000.txt", "r") as file:
+    with open(name, "r") as file:
         data = json.load(file)
     return data
-data = LoadData() #results,(n), x , Gr-mode, QperG, KO-mode, probabilities
+
+data = LoadData("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_100000.txt") #results,(n), x , Gr-mode, QperG, KO-mode, probabilities
+data_exp = LoadData("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_10000_exp_025.txt")
+data_norm = LoadData("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_10000_normal.txt")
 
 def Probabilities(x,Grmode,KOmode, QperG = 2,n=16):
     x_prob = data[str(n)]["results"][str(x)][Grmode][str(QperG)][KOmode]
@@ -191,9 +194,9 @@ def Plot_Pareto(n):
         linewidth=0.5,
     )
     ax.scatter(x, y, z, color="darkred", s=20)
-    ax.set_xlabel("Number of Games")
-    ax.set_ylabel("Predictability")
-    ax.set_zlabel("Strongest Probability")
+    ax.set_xlabel("$f_{NG}$", fontsize=16)
+    ax.set_ylabel("$f_{Pr}$", fontsize=16)
+    ax.set_zlabel("$f_{FG}$", fontsize=16)
     ax.set_zlim(np.min(z),np.max(z))
     ax.set_ylim(np.min(y),np.max(y))
     ax.set_title(f"Pareto Front for n={n}")
@@ -420,16 +423,18 @@ def Criterion_Space(n,plotcritspace=False):
             )
         ax.add_collection3d(mesh)
         ax.scatter(x, y, z,color="#34495E")
-        ax.set_xlabel("Number of Games")
-        ax.set_ylabel("Predictability")
-        ax.set_zlabel("Strongest Probability")
-        ax.set_title(f"Criterion space for n={n}")
+        ax.set_xlabel("$f_{NG}$", fontsize=16)
+        ax.set_ylabel("$f_{Pr}$", fontsize=16)
+        ax.set_zlabel("$f_{FG}$", fontsize=16)
+        ax.set_title(f"Objective space for n={n}")
         ax.set_zlim(np.min(z),np.max(z))
         ax.set_ylim(np.min(y),np.max(y))
         plt.show()
     return ranges,points
 
 evaluation = det_hyper_params(data)
+evaluation_normal = det_hyper_params(data_norm)
+evaluation_exp = det_hyper_params(data_exp)
 norm_eval = norm_hyp_param(evaluation)
 
 
@@ -437,16 +442,19 @@ norm_eval = norm_hyp_param(evaluation)
 """
 for n in ns:
     Criterion_Space(n,True)
-"""
+
 
 # Plot Efficient Pareto Frontier
-"""
+
 for n in ns:
     Plot_Pareto(n)
 
+
 for n in ns:
     for i, hyp in enumerate(list_hyper_parameters):
-        print(f"for n = {n}: {hyp} ranges between {min_param(hyp, n)[1]} and {max_param(hyp, n)[1]}")
+        #print(f"{n} & ")
+        print(f"& [{min_param(hyp, n)[1]:.3f}, {max_param(hyp, n)[1]:.3f}] ")
+
 
 # Print Weighted sums
 
@@ -463,30 +471,45 @@ for n in ns:
             para[i] = ["best-vs-best"]
         if para[i] == ["best_vs_worst"]:
             para[i] = ["best-vs-worst"]
-    print(f"& ${n}$ & ${str(*para[0])}$ & {str(*para[1])} & ${str(*para[2])}$ & {str(*para[3])} & ${values_og[list_hyper_parameters[0]]}$ & ${values_og[list_hyper_parameters[1]]:.3f}$ & ${-values_og[list_hyper_parameters[2]]:.3f}$ \\\\ \hline")
-
+    print("($\\frac{1}{3}$,$\\frac{1}{2}$,$\\frac{1}{6}$)", f"& ${n}$ & ${str(*para[0])}$ & {str(*para[1])} & ${str(*para[2])}$ & {str(*para[3])} & ${values_og[list_hyper_parameters[0]]}$ & ${values_og[list_hyper_parameters[1]]:.3f}$ & ${-values_og[list_hyper_parameters[2]]:.3f}$ \\\\ \hline")
+"""
 # Epsilon Constraint
-
-n=4
-eps1 = 5 # Number of games
-eps2 = None#Predictability
-eps3=-0.7
-minobj,para,bindin = epsilon_constraint([eps1,eps2,eps3],n)
-print(para)
-values_og = evaluation["results"][str(n)][str(para[0])][str(para[1])][str(para[2])][str(para[3])]
+"""
+list_of_epsilons = [[[5, 0.325, None], [5, None, -0.7]], [[11, 0.29, None], [11, None, -0.53]], [[35, 0.25, None],[35, None, -0.4]], [[75, 0.22, None], [75, None, -0.3]], [[175, 0.2, None], [175, None, -0.22]]]
+for k, n in enumerate(ns):
+    for j in [0,1]:
+        eps = copy.copy(list_of_epsilons[k][j])
+        for i, value in enumerate(eps):
+            if value == None:
+                eps[i] = 0
+        eps = norm_goals(eps,n)
+        if j == 0:
+            eps[2] = None
+        else:
+            eps[1] = None
+        #print(list_of_epsilons[k][j])
+        minobj,para,bindin = epsilon_constraint(eps,n)
+        values_og = evaluation["results"][str(n)][str(para[0])][str(para[1])][str(para[2])][str(para[3])]
     #print(f"Obtained minimum for n = {n} is {minob:.2f} with numgam = {values['num_games']:.2f} tension = {values['predictability']:.2f} strongprob = {values['strongest_prob']:.2f} and respective parameters: {para}")
     #print("og values :", values_og)
     #print(values_og[list_hyper_parameters[0]])
-for i in [1,3]:
-    if para[i] == "best_vs_best":
-        para[i] = "best-vs-best"
-    if para[i] == "best_vs_worst":
-        para[i] = "best-vs-worst"
-print(f"& ${n}$ & ${str(para[0])}$ & {str(para[1])} & ${str(para[2])}$ & {str(para[3])} & ${values_og[list_hyper_parameters[0]]}$ & ${values_og[list_hyper_parameters[1]]:.3f}$ & ${-values_og[list_hyper_parameters[2]]:.3f}$ \\\\ \hline")
+        for i in [1,3]:
+            if para[i] == "best_vs_best":
+                para[i] = "best-vs-best"
+            if para[i] == "best_vs_worst":
+                para[i] = "best-vs-worst"
+        string_eps = copy.copy(list_of_epsilons[k][j])
+        for i,eps in enumerate(string_eps):
+            if eps == None:
+                string_eps[i] = "-"
+        if j == 1:
+            string_eps[2] = -string_eps[2]
+        string_eps = str(string_eps)
+        print(f"({string_eps}) & ${n}$ & ${str(para[0])}$ & {str(para[1])} & ${str(para[2])}$ & {str(para[3])} & ${values_og[list_hyper_parameters[0]]}$ & ${values_og[list_hyper_parameters[1]]:.3f}$ & ${-values_og[list_hyper_parameters[2]]:.3f}$ \\\\ \hline")
 """
 # Goal Programming
-
-goals = [[5, 0.27, -0.7], [10, 0.2, -0.56], [22, 0.15, -0.44], [50, 0.1, -0.34], [120, 0.08, -0.27]]
+"""
+goals = [[5, 0.32, -0.7], [10, 0.25, -0.56], [22, 0.18, -0.44], [50, 0.13, -0.34], [120, 0.1, -0.26]]
 
 for i, n in enumerate(ns):
     norm_goals_ = norm_goals(goals[i], n)
@@ -499,3 +522,14 @@ for i, n in enumerate(ns):
             parameters[j] = "best-vs-worst"
     print(f"({goals[i][0]}, {goals[i][1]}, {-goals[i][2]}) & ${n}$ & ${parameters[0]}$ & {parameters[1]} & ${parameters[2]}$ & {parameters[3]} & ${values_og[list_hyper_parameters[0]]:.0f}$ & ${values_og[list_hyper_parameters[1]]:.3f}$ & ${-values_og[list_hyper_parameters[2]]:.3f}$ & ${min_value:.3f}$ \\\\ \hline")
 #print(goal_programming([0.5, 0.1, -0.2], [0.5, 0.25, 0.25], 32))
+"""
+
+#Validation
+
+
+val = copy.deepcopy(evaluation["results"]["4"]["0"])
+for hyp_param in list_hyper_parameters:
+    for Grmode in GROUP_MODES:
+        for KOmode in KNOCKOUT_MODES:
+            value = val[Grmode]["1"][KOmode][hyp_param]
+            print(f"{hyp_param}: {value:.3f}")
