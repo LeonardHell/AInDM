@@ -20,8 +20,7 @@ def LoadData(name):
     return data
 
 data = LoadData("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_100000.txt") #results,(n), x , Gr-mode, QperG, KO-mode, probabilities
-data_exp = LoadData("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_10000_exp_025.txt")
-data_norm = LoadData("Project_2/tournament_results_n_(4, 8, 16, 32, 64)_10000_normal.txt")
+robust_data = LoadData("Project_2/ROBUST(500)_tournament_results_n_(4, 16)_3000.txt")
 
 def Probabilities(x,Grmode,KOmode, QperG = 2,n=16):
     x_prob = data[str(n)]["results"][str(x)][Grmode][str(QperG)][KOmode]
@@ -50,18 +49,32 @@ def Predictability(n, probs):
     distribution = probs
     return np.var(distribution)*n
 
-def det_hyper_params(results) -> dict:
+def det_hyper_params(results, robust=False,lamb=0.2) -> dict:
     evaluation = copy.deepcopy(results)
-    for n in ns:
+    robust_worst_eval = copy.deepcopy(results)
+    robust_std_eval = copy.deepcopy(results)
+    if robust:
+        n_values = [4, 16]
+    else:
+        n_values = ns
+    for n in n_values:
         for x in range(int(np.log2(n)) + 1):
             for Grmode in GROUP_MODES:
                 for i in range(x+1):
                     QperG = 2**(i)
                     for KOmode in KNOCKOUT_MODES:
-                        probs, tension = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
-                        num_g = NumberofGames(x, n, QperG)
-                        evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode] = {"probs":probs, "num_games":num_g, "predictability":tension/num_g, "strongest_prob":-ProbStrongest(probs)}
-    return evaluation
+                        if robust:
+                            strongprob,pred,ngames=evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]["strongest_prob"], evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]["predictability"],evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]["num_games"]
+                            robust_worst_eval["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode] = {"num_games":ngames, "predictability":pred[2], "strongest_prob":-strongprob[2]}
+                            robust_std_eval["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode] = {"num_games":ngames, "predictability":pred[0]-lamb*pred[1]**2, "strongest_prob":-(strongprob[0]-lamb*strongprob[1]**2)}
+                        else:
+                            probs, tension = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
+                            num_g = NumberofGames(x, n, QperG)
+                            evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode] = {"probs":probs, "num_games":num_g, "predictability":tension/num_g, "strongest_prob":-ProbStrongest(probs)}
+    if robust:
+        return robust_worst_eval, robust_std_eval
+    else:
+        return evaluation
 
 def norm_hyp_param(evaluation) -> dict:
     norm_dict = copy.deepcopy(evaluation)
@@ -78,14 +91,14 @@ def norm_hyp_param(evaluation) -> dict:
                             norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param] = norm_i
     return norm_dict
 
-def Pareto_dom (n,para_results,sharp=4):
+def Pareto_dom (n,para_results,d=evaluation):
     """return True if param_results is Pareto dominant regarding the three goals and False if not"""
     for x in range(int(np.log2(n)) + 1):
             for Grmode in GROUP_MODES:
                 for i in range(x+1):
                     QperG = 2**(i)
                     for KOmode in KNOCKOUT_MODES:
-                        test_para = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
+                        test_para = d["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
                         #if test_para["num_games"]<= para_results["num_games"] and np.round(test_para["strongest_prob"],sharp)>=np.round(para_results["strongest_prob"],sharp) and np.round(test_para["predictability"],sharp)<=np.round(para_results["predictability"],sharp):
                         if (
                             test_para["num_games"] <= para_results["num_games"]
@@ -102,8 +115,8 @@ def Pareto_dom (n,para_results,sharp=4):
     #No dominant parameter set found
     return True
 
-def Pareto_Front (n):
-    Pareto_front = copy.deepcopy(evaluation["results"][str(n)])
+def Pareto_Front (n,d=evaluation):
+    Pareto_front = copy.deepcopy(d["results"][str(n)])
     Pareto_front_parameters=[]
     for x in range(int(np.log2(n)) + 1):
         for Grmode in GROUP_MODES:
@@ -111,7 +124,7 @@ def Pareto_Front (n):
                 QperG = 2**(i)
                 for KOmode in KNOCKOUT_MODES:
                     param = Pareto_front[str(x)][Grmode][str(QperG)][KOmode]
-                    if not Pareto_dom(n,param):
+                    if not Pareto_dom(n,param,d):
                         del Pareto_front[str(x)][Grmode][str(QperG)][KOmode]
                     else:
                         Pareto_front_parameters.append([[str(x)],[Grmode],[str(QperG)],[KOmode]])
@@ -168,8 +181,8 @@ def Plotdata(function):
 #Plotdata(ProbStrongest)
 #Plotdata(Predictability)
 
-def Plot_Pareto(n):
-    Pareto_front = Pareto_Front(n)[0]
+def Plot_Pareto(n,d=evaluation):
+    Pareto_front = Pareto_Front(n, d)[0]
     num_games = []
     strongest_prob = []
     predictability = []
@@ -393,7 +406,7 @@ def norm_goals(goals, n):
         norm_goals_.append(norm_goal)
     return norm_goals_
 
-def Criterion_Space(n,plotcritspace=False):
+def Criterion_Space(n,d=evaluation,plotcritspace=False):
     """
     Plots the criterion space of our data as a scatterplot and returns the range
     """
@@ -403,7 +416,7 @@ def Criterion_Space(n,plotcritspace=False):
             for i in range(x+1):
                 QperG = 2**(i)
                 for KOmode in KNOCKOUT_MODES:
-                    datadict = evaluation["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
+                    datadict = d["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
                     points.append([datadict["num_games"],datadict["predictability"],datadict["strongest_prob"]])
     x = [point[0] for point in points]
     y = [point[1] for point in points]
@@ -431,13 +444,11 @@ def Criterion_Space(n,plotcritspace=False):
         ax.set_ylim(np.min(y),np.max(y))
         plt.show()
     return ranges,points
-
 evaluation = det_hyper_params(data)
-evaluation_normal = det_hyper_params(data_norm)
-evaluation_exp = det_hyper_params(data_exp)
 norm_eval = norm_hyp_param(evaluation)
-
-
+rob_worst_eval,rob_std_eval = det_hyper_params(robust_data,robust=True,lamb=0.2)
+print(Criterion_Space(16,rob_worst_eval,True)[0])
+print(Plot_Pareto(16,rob_worst_eval))
 # Plot Criterion space
 """
 for n in ns:
