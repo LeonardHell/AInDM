@@ -76,6 +76,8 @@ def det_hyper_params(results, robust=False,lamb=0.2) -> dict:
     else:
         return evaluation
 
+evaluation = det_hyper_params(data)
+
 def norm_hyp_param(evaluation) -> dict:
     norm_dict = copy.deepcopy(evaluation)
     for n in ns:
@@ -90,6 +92,7 @@ def norm_hyp_param(evaluation) -> dict:
                             norm_i = (value-ranges[i][0])/(ranges[i][1]-ranges[i][0])
                             norm_dict["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode][hyp_param] = norm_i
     return norm_dict
+
 
 def Pareto_dom (n,para_results,d=evaluation):
     """return True if param_results is Pareto dominant regarding the three goals and False if not"""
@@ -217,6 +220,45 @@ def Plot_Pareto(n,d=evaluation):
     plt.show()
     return fig, ax
 
+def Criterion_Space(n,d=evaluation,plotcritspace=False):
+    """
+    Plots the criterion space of our data as a scatterplot and returns the range
+    """
+    points = []
+    for x in range(int(np.log2(n)) + 1):
+        for Grmode in GROUP_MODES:
+            for i in range(x+1):
+                QperG = 2**(i)
+                for KOmode in KNOCKOUT_MODES:
+                    datadict = d["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
+                    points.append([datadict["num_games"],datadict["predictability"],datadict["strongest_prob"]])
+    x = [point[0] for point in points]
+    y = [point[1] for point in points]
+    z = [point[2] for point in points]
+    ranges =[(np.min(x),np.max(x)),(np.min(y),np.max(y)),(np.min(z),np.max(z))]
+    if plotcritspace:
+        z = list(-np.array(z))
+        fig = plt.figure()
+        ax = fig.add_subplot(111, projection="3d")
+        hull = ConvexHull(np.column_stack((x, y, z)))
+        faces = [np.column_stack((x, y, z))[simplex] for simplex in hull.simplices]
+        mesh = Poly3DCollection(
+            faces,
+            alpha=0.2,
+            facecolors='#79B7B0',
+            edgecolors='#397F79'
+            )
+        ax.add_collection3d(mesh)
+        ax.scatter(x, y, z,color="#34495E")
+        ax.set_xlabel("$f_{NG}$", fontsize=16)
+        ax.set_ylabel("$f_{Pr}$", fontsize=16)
+        ax.set_zlabel("$f_{FG}$", fontsize=16)
+        ax.set_title(f"Objective space for n={n}")
+        ax.set_zlim(np.min(z),np.max(z))
+        ax.set_ylim(np.min(y),np.max(y))
+        plt.show()
+    return ranges,points
+
 def Weighted_Sum(lam1,lam2,n):
     """ Returns the minimum of the weighted sum as parameters and value
      Args
@@ -305,14 +347,16 @@ def max_param(param: str, n: int):
                         max_parameters.append([[str(x)], [Grmode], [str(QperG)], [KOmode]])
     return (max_parameters, max_value)
 
-def epsilon_constraint(epsilon:list, n:int):
+norm_eval = norm_hyp_param(evaluation)
+
+def epsilon_constraint(epsilon:list, n:int, d=norm_eval):
     """
     Epsilon constraint
     Give Vektor of limits leaving one entry equal to None
     """
     idx = epsilon.index(None)
     missing_parameter = list_hyper_parameters[idx]
-    epsilon_possible = copy.deepcopy(norm_eval["results"][str(n)])
+    epsilon_possible = copy.deepcopy(d["results"][str(n)])
     min_j = None
     parameters = None
     bindingness = copy.copy(epsilon)
@@ -406,49 +450,11 @@ def norm_goals(goals, n):
         norm_goals_.append(norm_goal)
     return norm_goals_
 
-def Criterion_Space(n,d=evaluation,plotcritspace=False):
-    """
-    Plots the criterion space of our data as a scatterplot and returns the range
-    """
-    points = []
-    for x in range(int(np.log2(n)) + 1):
-        for Grmode in GROUP_MODES:
-            for i in range(x+1):
-                QperG = 2**(i)
-                for KOmode in KNOCKOUT_MODES:
-                    datadict = d["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]
-                    points.append([datadict["num_games"],datadict["predictability"],datadict["strongest_prob"]])
-    x = [point[0] for point in points]
-    y = [point[1] for point in points]
-    z = [point[2] for point in points]
-    ranges =[(np.min(x),np.max(x)),(np.min(y),np.max(y)),(np.min(z),np.max(z))]
-    if plotcritspace:
-        z = list(-np.array(z))
-        fig = plt.figure()
-        ax = fig.add_subplot(111, projection="3d")
-        hull = ConvexHull(np.column_stack((x, y, z)))
-        faces = [np.column_stack((x, y, z))[simplex] for simplex in hull.simplices]
-        mesh = Poly3DCollection(
-            faces,
-            alpha=0.2,
-            facecolors='#79B7B0',
-            edgecolors='#397F79'
-            )
-        ax.add_collection3d(mesh)
-        ax.scatter(x, y, z,color="#34495E")
-        ax.set_xlabel("$f_{NG}$", fontsize=16)
-        ax.set_ylabel("$f_{Pr}$", fontsize=16)
-        ax.set_zlabel("$f_{FG}$", fontsize=16)
-        ax.set_title(f"Objective space for n={n}")
-        ax.set_zlim(np.min(z),np.max(z))
-        ax.set_ylim(np.min(y),np.max(y))
-        plt.show()
-    return ranges,points
-evaluation = det_hyper_params(data)
-norm_eval = norm_hyp_param(evaluation)
+
+
 rob_worst_eval,rob_std_eval = det_hyper_params(robust_data,robust=True,lamb=0.2)
-print(Criterion_Space(16,rob_worst_eval,True)[0])
-print(Plot_Pareto(16,rob_worst_eval))
+#print(Criterion_Space(16,rob_worst_eval,True)[0])
+#print(Plot_Pareto(16,rob_worst_eval))
 # Plot Criterion space
 """
 for n in ns:
@@ -536,11 +542,57 @@ for i, n in enumerate(ns):
 """
 
 #Validation
-
-
+"""
 val = copy.deepcopy(evaluation["results"]["4"]["0"])
 for hyp_param in list_hyper_parameters:
     for Grmode in GROUP_MODES:
         for KOmode in KNOCKOUT_MODES:
             value = val[Grmode]["1"][KOmode][hyp_param]
             print(f"{hyp_param}: {value:.3f}")
+"""
+
+#Robustness
+"""
+n = 16
+list_of_epsilons_r = [[30, 0.42, None], [30, None, -0.32]]
+for j in [0,1]:
+    minobj,para,bindin = epsilon_constraint(list_of_epsilons_r[j], n, rob_std_eval)
+    values = rob_std_eval["results"][str(n)][str(para[0])][str(para[1])][str(para[2])][str(para[3])]
+
+    for i in [1,3]:
+        if para[i] == "best_vs_best":
+            para[i] = "best-vs-best"
+        if para[i] == "best_vs_worst":
+            para[i] = "best-vs-worst"
+    string_eps = copy.copy(list_of_epsilons_r[j])
+    for i,eps in enumerate(string_eps):
+        if eps == None:
+            string_eps[i] = "-"
+    if j == 1:
+        string_eps[2] = -string_eps[2]
+    string_eps = str(string_eps)
+    print(f"({string_eps}) & ${n}$ & ${str(para[0])}$ & {str(para[1])} & ${str(para[2])}$ & {str(para[3])} & ${values[list_hyper_parameters[0]]}$ & ${values[list_hyper_parameters[1]]:.3f}$ & ${-values[list_hyper_parameters[2]]:.3f}$ \\\\ \hline")
+"""
+rob_worst_eval,rob_std_eval_lamb5 = det_hyper_params(robust_data,robust=True,lamb=5)
+_,rob_std_eval_lamb02 = det_hyper_params(robust_data,robust=True,lamb=0.2)
+
+n = 16
+list_of_epsilons_r = [[40, 0.25, None], [40, None, -0.39]]
+for d in [rob_std_eval_lamb5,rob_std_eval_lamb02]:
+    for j in [0,1]:
+        minobj,para,bindin = epsilon_constraint(list_of_epsilons_r[j], n, d)
+        values = d["results"][str(n)][str(para[0])][str(para[1])][str(para[2])][str(para[3])]
+
+        for i in [1,3]:
+            if para[i] == "best_vs_best":
+                para[i] = "best-vs-best"
+            if para[i] == "best_vs_worst":
+                para[i] = "best-vs-worst"
+        string_eps = copy.copy(list_of_epsilons_r[j])
+        for i,eps in enumerate(string_eps):
+            if eps == None:
+                string_eps[i] = "-"
+        if j == 1:
+            string_eps[2] = -string_eps[2]
+        string_eps = str(string_eps)
+        print(f"({string_eps}) & ${n}$ & ${str(para[0])}$ & {str(para[1])} & ${str(para[2])}$ & {str(para[3])} & ${values[list_hyper_parameters[0]]}$ & ${values[list_hyper_parameters[1]]:.3f}$ & ${-values[list_hyper_parameters[2]]:.3f}$ \\\\ \hline")
