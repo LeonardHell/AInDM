@@ -450,12 +450,37 @@ def norm_goals(goals, n):
         norm_goals_.append(norm_goal)
     return norm_goals_
 
+def STDS(data):
+    stds = {"4": {"predictability": [], "strongest_prob": []}, "16": {"predictability": [], "strongest_prob": []}}
+    for n in [4,16]:
+        for x in range(int(np.log2(n)) + 1):
+            for Grmode in GROUP_MODES:
+                for i in range(x+1):
+                    QperG = 2**(i)
+                    for KOmode in KNOCKOUT_MODES:
+                        strongprob,pred =data["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]["strongest_prob"][1], data["results"][str(n)][str(x)][Grmode][str(QperG)][KOmode]["predictability"][1]
+                        stds[str(n)]["predictability"].append(pred)
+                        stds[str(n)]["strongest_prob"].append(strongprob)
+    return stds
 
-
-rob_worst_eval,rob_std_eval = det_hyper_params(robust_data,robust=True,lamb=0.2)
-#print(Criterion_Space(16,rob_worst_eval,True)[0])
+rob_worst_eval,rob_std_eval_lamb02 = det_hyper_params(robust_data,robust=True,lamb=0.2)
+_,rob_std_eval_lamb5 = det_hyper_params(robust_data,robust=True,lamb=0.5)
+print(Criterion_Space(16,rob_std_eval_lamb5)[0])
+param =epsilon_constraint([30, None,-0.32], 16, rob_worst_eval)[1]
+print(param)
+print(rob_worst_eval["results"][str(16)][str(param[0])][str(param[1])][str(param[2])][str(param[3])])
 #print(Plot_Pareto(16,rob_worst_eval))
 # Plot Criterion space
+stds = STDS(robust_data)
+print(stds["16"])
+plt.hist(stds["16"]["predictability"], bins=100, range=(0, 1), edgecolor="blue",label="Predictability")
+plt.hist(stds["16"]["strongest_prob"], bins=100, range=(0, 1), edgecolor="orange",label="Strongest Probability")
+plt.xlim(0,0.2)
+plt.xlabel("Value")
+plt.ylabel("Frequency")
+plt.title("Histogram of Standard Deviation values for n=16")
+plt.legend()
+plt.show()
 """
 for n in ns:
     Criterion_Space(n,True)
